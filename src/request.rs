@@ -12,38 +12,77 @@ pub enum Dataset {
     NatureCountry,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct DatasetSpec {
+    pub source_id: &'static str,
+    pub endpoint: &'static str,
+    pub category_param: &'static str,
+    pub is_nature: bool,
+    pub country_required: bool,
+    pub category_required: bool,
+    pub direction_required: bool,
+}
+
 impl Dataset {
     pub fn source_id(self) -> &'static str {
-        match self {
-            Self::HsTotal => "kcs.hs.total",
-            Self::HsCountry => "kcs.hs.country",
-            Self::NatureTotal => "kcs.nature.total",
-            Self::NatureCountry => "kcs.nature.country",
-        }
+        self.spec().source_id
     }
 
     pub fn is_nature(self) -> bool {
-        matches!(self, Self::NatureTotal | Self::NatureCountry)
+        self.spec().is_nature
     }
 
     pub fn is_country(self) -> bool {
-        matches!(self, Self::HsCountry | Self::NatureCountry)
+        self.spec().country_required
     }
 
     pub(crate) fn endpoint(self) -> &'static str {
-        match self {
-            Self::HsTotal => "Itemtrade/getItemtradeList",
-            Self::HsCountry => "nitemtrade/getNitemtradeList",
-            Self::NatureTotal => "newtempertrade/getNewtempertradeList",
-            Self::NatureCountry => "nnewtempertrade/getNnewtempertradeList",
-        }
+        self.spec().endpoint
     }
 
-    pub(crate) fn category_param(self) -> &'static str {
-        if self.is_nature() {
-            "imexTmprUnfcClsfCd"
-        } else {
-            "hsSgn"
+    pub(crate) fn spec(self) -> &'static DatasetSpec {
+        const HS_TOTAL: DatasetSpec = DatasetSpec {
+            source_id: "kcs.hs.total",
+            endpoint: "Itemtrade/getItemtradeList",
+            category_param: "hsSgn",
+            is_nature: false,
+            country_required: false,
+            category_required: false,
+            direction_required: false,
+        };
+        const HS_COUNTRY: DatasetSpec = DatasetSpec {
+            source_id: "kcs.hs.country",
+            endpoint: "nitemtrade/getNitemtradeList",
+            category_param: "hsSgn",
+            is_nature: false,
+            country_required: true,
+            category_required: false,
+            direction_required: false,
+        };
+        const NATURE_TOTAL: DatasetSpec = DatasetSpec {
+            source_id: "kcs.nature.total",
+            endpoint: "newtempertrade/getNewtempertradeList",
+            category_param: "imexTmprUnfcClsfCd",
+            is_nature: true,
+            country_required: false,
+            category_required: false,
+            direction_required: true,
+        };
+        const NATURE_COUNTRY: DatasetSpec = DatasetSpec {
+            source_id: "kcs.nature.country",
+            endpoint: "nnewtempertrade/getNnewtempertradeList",
+            category_param: "imexTmprUnfcClsfCd",
+            is_nature: true,
+            country_required: true,
+            category_required: true,
+            direction_required: true,
+        };
+
+        match self {
+            Self::HsTotal => &HS_TOTAL,
+            Self::HsCountry => &HS_COUNTRY,
+            Self::NatureTotal => &NATURE_TOTAL,
+            Self::NatureCountry => &NATURE_COUNTRY,
         }
     }
 }
@@ -61,21 +100,20 @@ pub struct Partition {
 
 impl Partition {
     pub(crate) fn parameters(&self) -> Result<BTreeMap<String, String>, Error> {
+        let spec = self.dataset.spec();
         let (start, end) = self.period_range()?;
-        let country = self.validated_country()?;
-        if matches!(self.dataset, Dataset::NatureCountry)
-            && self.category.as_deref().is_none_or(str::is_empty)
-        {
+        let country = self.validated_country(spec)?;
+        if spec.category_required && self.category.as_deref().is_none_or(str::is_empty) {
             return Err(Error::Invalid("category required".into()));
         }
-        let direction_code = self.validated_direction()?;
+        let direction_code = self.validated_direction(spec)?;
 
         let mut params = BTreeMap::from([
             ("strtYymm".to_owned(), start.api_value()),
             ("endYymm".to_owned(), end.api_value()),
         ]);
         if let Some(category) = &self.category {
-            params.insert(self.dataset.category_param().into(), category.clone());
+            params.insert(spec.category_param.into(), category.clone());
         }
         if let Some(country) = country {
             params.insert("cntyCd".into(), country.to_owned());
@@ -100,8 +138,8 @@ impl Partition {
         Ok((start, end))
     }
 
-    fn validated_country(&self) -> Result<Option<&str>, Error> {
-        match (self.dataset.is_country(), self.country.as_deref()) {
+    fn validated_country(&self, spec: &DatasetSpec) -> Result<Option<&str>, Error> {
+        match (spec.country_required, self.country.as_deref()) {
             (true, None | Some("")) => Err(Error::Invalid("country required".into())),
             (true, Some(country)) => Ok(Some(country)),
             (false, Some(_)) => Err(Error::Invalid(
@@ -111,8 +149,8 @@ impl Partition {
         }
     }
 
-    fn validated_direction(&self) -> Result<Option<&'static str>, Error> {
-        match (self.dataset.is_nature(), self.direction.as_deref()) {
+    fn validated_direction(&self, spec: &DatasetSpec) -> Result<Option<&'static str>, Error> {
+        match (spec.direction_required, self.direction.as_deref()) {
             (true, Some("EXPORT")) => Ok(Some("1")),
             (true, Some("IMPORT")) => Ok(Some("2")),
             (true, _) => Err(Error::Invalid("direction must be IMPORT or EXPORT".into())),

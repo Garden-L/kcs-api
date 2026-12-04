@@ -38,6 +38,14 @@ impl Dataset {
             Self::NatureCountry => "nnewtempertrade/getNnewtempertradeList",
         }
     }
+
+    pub(crate) fn category_param(self) -> &'static str {
+        if self.is_nature() {
+            "imexTmprUnfcClsfCd"
+        } else {
+            "hsSgn"
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +61,32 @@ pub struct Partition {
 
 impl Partition {
     pub(crate) fn parameters(&self) -> Result<BTreeMap<String, String>, Error> {
+        let (start, end) = self.period_range()?;
+        let country = self.validated_country()?;
+        if matches!(self.dataset, Dataset::NatureCountry)
+            && self.category.as_deref().is_none_or(str::is_empty)
+        {
+            return Err(Error::Invalid("category required".into()));
+        }
+        let direction_code = self.validated_direction()?;
+
+        let mut params = BTreeMap::from([
+            ("strtYymm".to_owned(), start.api_value()),
+            ("endYymm".to_owned(), end.api_value()),
+        ]);
+        if let Some(category) = &self.category {
+            params.insert(self.dataset.category_param().into(), category.clone());
+        }
+        if let Some(country) = country {
+            params.insert("cntyCd".into(), country.to_owned());
+        }
+        if let Some(code) = direction_code {
+            params.insert("imexTpcd".into(), code.into());
+        }
+        Ok(params)
+    }
+
+    fn period_range(&self) -> Result<(YearMonth, YearMonth), Error> {
         let start = YearMonth::parse(&self.period)?;
         let end = match self.end_period.as_deref() {
             Some(value) => YearMonth::parse(value)?,
@@ -63,49 +97,30 @@ impl Partition {
                 "request period must be within one year".into(),
             ));
         }
-        if self.dataset.is_country() && self.country.as_deref().is_none_or(str::is_empty) {
-            return Err(Error::Invalid("country required".into()));
-        }
-        if !self.dataset.is_country() && self.country.is_some() {
-            return Err(Error::Invalid(
+        Ok((start, end))
+    }
+
+    fn validated_country(&self) -> Result<Option<&str>, Error> {
+        match (self.dataset.is_country(), self.country.as_deref()) {
+            (true, None | Some("")) => Err(Error::Invalid("country required".into())),
+            (true, Some(country)) => Ok(Some(country)),
+            (false, Some(_)) => Err(Error::Invalid(
                 "country is not supported by this dataset".into(),
-            ));
+            )),
+            (false, None) => Ok(None),
         }
-        if matches!(self.dataset, Dataset::NatureCountry)
-            && self.category.as_deref().is_none_or(str::is_empty)
-        {
-            return Err(Error::Invalid("category required".into()));
+    }
+
+    fn validated_direction(&self) -> Result<Option<&'static str>, Error> {
+        match (self.dataset.is_nature(), self.direction.as_deref()) {
+            (true, Some("EXPORT")) => Ok(Some("1")),
+            (true, Some("IMPORT")) => Ok(Some("2")),
+            (true, _) => Err(Error::Invalid("direction must be IMPORT or EXPORT".into())),
+            (false, None) => Ok(None),
+            (false, Some(_)) => Err(Error::Invalid(
+                "direction is not supported by this dataset".into(),
+            )),
         }
-        let direction_code = match (self.dataset.is_nature(), self.direction.as_deref()) {
-            (true, Some("EXPORT")) => Some("1"),
-            (true, Some("IMPORT")) => Some("2"),
-            (true, _) => return Err(Error::Invalid("direction must be IMPORT or EXPORT".into())),
-            (false, None) => None,
-            (false, Some(_)) => {
-                return Err(Error::Invalid(
-                    "direction is not supported by this dataset".into(),
-                ));
-            }
-        };
-        let mut params = BTreeMap::from([
-            ("strtYymm".to_owned(), start.api_value()),
-            ("endYymm".to_owned(), end.api_value()),
-        ]);
-        if let Some(category) = &self.category {
-            let name = if self.dataset.is_nature() {
-                "imexTmprUnfcClsfCd"
-            } else {
-                "hsSgn"
-            };
-            params.insert(name.into(), category.clone());
-        }
-        if let Some(country) = &self.country {
-            params.insert("cntyCd".into(), country.clone());
-        }
-        if let Some(code) = direction_code {
-            params.insert("imexTpcd".into(), code.into());
-        }
-        Ok(params)
     }
 }
 

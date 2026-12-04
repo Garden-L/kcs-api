@@ -38,18 +38,6 @@ impl Dataset {
             Self::NatureCountry => "nnewtempertrade/getNnewtempertradeList",
         }
     }
-
-    fn direction_code(self, direction: Option<&str>) -> Result<Option<&'static str>, Error> {
-        match (self.is_nature(), direction) {
-            (true, Some("EXPORT")) => Ok(Some("1")),
-            (true, Some("IMPORT")) => Ok(Some("2")),
-            (true, _) => Err(Error::Invalid("direction must be IMPORT or EXPORT".into())),
-            (false, None) => Ok(None),
-            (false, Some(_)) => Err(Error::Invalid(
-                "direction is not supported by this dataset".into(),
-            )),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,7 +76,17 @@ impl Partition {
         {
             return Err(Error::Invalid("category required".into()));
         }
-        let direction_code = self.dataset.direction_code(self.direction.as_deref())?;
+        let direction_code = match (self.dataset.is_nature(), self.direction.as_deref()) {
+            (true, Some("EXPORT")) => Some("1"),
+            (true, Some("IMPORT")) => Some("2"),
+            (true, _) => return Err(Error::Invalid("direction must be IMPORT or EXPORT".into())),
+            (false, None) => None,
+            (false, Some(_)) => {
+                return Err(Error::Invalid(
+                    "direction is not supported by this dataset".into(),
+                ));
+            }
+        };
         let mut params = BTreeMap::from([
             ("strtYymm".to_owned(), start.api_value()),
             ("endYymm".to_owned(), end.api_value()),

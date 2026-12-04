@@ -217,6 +217,27 @@ mod tests {
     }
 
     #[test]
+    fn preserves_direction_validation_messages() {
+        let mut hs = partition(Dataset::HsTotal);
+        hs.direction = Some("EXPORT".into());
+        assert_eq!(
+            hs.parameters().unwrap_err().to_string(),
+            "invalid request: direction is not supported by this dataset"
+        );
+
+        let mut nature = partition(Dataset::NatureTotal);
+        assert_eq!(
+            nature.parameters().unwrap_err().to_string(),
+            "invalid request: direction must be IMPORT or EXPORT"
+        );
+        nature.direction = Some("INVALID".into());
+        assert_eq!(
+            nature.parameters().unwrap_err().to_string(),
+            "invalid request: direction must be IMPORT or EXPORT"
+        );
+    }
+
+    #[test]
     fn preserves_validation_errors_and_optional_parameters() {
         let mut request = partition(Dataset::HsTotal);
         request.country = Some("US".into());

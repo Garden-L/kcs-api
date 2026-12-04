@@ -15,34 +15,44 @@ pub fn parse(raw: &[u8]) -> Result<(Records, Option<usize>), Error> {
     let text = std::str::from_utf8(raw).map_err(|error| Error::Xml(error.to_string()))?;
     let document =
         roxmltree::Document::parse(text).map_err(|error| Error::Xml(error.to_string()))?;
-    let field = |name: &str| {
-        document
-            .descendants()
-            .find(|node| node.is_element() && node.tag_name().name() == name)
-            .and_then(|node| node.text())
-    };
-    let code = field("resultCode")
-        .or_else(|| field("returnReasonCode"))
+    check_result_code(&document)?;
+    let total = element_text(&document, "totalCount").and_then(|value| value.parse().ok());
+    Ok((extract_items(&document), total))
+}
+
+fn element_text<'a>(document: &'a roxmltree::Document<'a>, name: &str) -> Option<&'a str> {
+    document
+        .descendants()
+        .find(|node| node.is_element() && node.tag_name().name() == name)
+        .and_then(|node| node.text())
+}
+
+fn check_result_code(document: &roxmltree::Document<'_>) -> Result<(), Error> {
+    let code = element_text(document, "resultCode")
+        .or_else(|| element_text(document, "returnReasonCode"))
         .ok_or_else(|| Error::Xml("missing result code".into()))?;
     if !matches!(code.trim(), "00" | "0000") {
         return Err(Error::Provider(code.trim().into()));
     }
-    let total = field("totalCount").and_then(|value| value.parse().ok());
-    let mut records = Vec::new();
-    for item in document
+    Ok(())
+}
+
+fn extract_items(document: &roxmltree::Document<'_>) -> Records {
+    document
         .descendants()
         .filter(|node| node.is_element() && node.tag_name().name() == "item")
-    {
-        let mut record = BTreeMap::new();
-        for field in item.children().filter(|node| node.is_element()) {
-            record.insert(
-                field.tag_name().name().to_owned(),
-                field.text().unwrap_or("").trim().to_owned(),
-            );
-        }
-        records.push(record);
-    }
-    Ok((records, total))
+        .map(|item| {
+            item.children()
+                .filter(|node| node.is_element())
+                .map(|field| {
+                    (
+                        field.tag_name().name().to_owned(),
+                        field.text().unwrap_or("").trim().to_owned(),
+                    )
+                })
+                .collect()
+        })
+        .collect()
 }
 
 #[cfg(test)]

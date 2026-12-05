@@ -12,6 +12,22 @@ pub enum Dataset {
     NatureCountry,
 }
 
+/// 수출입 구분. 신성질별 조회에 사용합니다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Direction {
+    Export,
+    Import,
+}
+
+impl Direction {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Export => "EXPORT",
+            Self::Import => "IMPORT",
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct DatasetSpec {
     pub source_id: &'static str,
@@ -103,17 +119,15 @@ impl Partition {
         let spec = self.dataset.spec();
         let (start, end) = self.period_range()?;
         let country = self.validated_country(spec)?;
-        if spec.category_required && self.category.as_deref().is_none_or(str::is_empty) {
-            return Err(Error::Invalid("category required".into()));
-        }
+        let category = self.validated_category(spec)?;
         let direction_code = self.validated_direction(spec)?;
 
         let mut params = BTreeMap::from([
             ("strtYymm".to_owned(), start.api_value()),
             ("endYymm".to_owned(), end.api_value()),
         ]);
-        if let Some(category) = &self.category {
-            params.insert(spec.category_param.into(), category.clone());
+        if let Some(category) = category {
+            params.insert(spec.category_param.into(), category.to_owned());
         }
         if let Some(country) = country {
             params.insert("cntyCd".into(), country.to_owned());
@@ -140,12 +154,39 @@ impl Partition {
 
     fn validated_country(&self, spec: &DatasetSpec) -> Result<Option<&str>, Error> {
         match (spec.country_required, self.country.as_deref()) {
-            (true, None | Some("")) => Err(Error::Invalid("country required".into())),
+            (true, None) => Err(Error::Invalid("country required".into())),
+            (true, Some(country)) if country.trim().is_empty() => {
+                Err(Error::Invalid("country required".into()))
+            }
+            (true, Some(country))
+                if country.len() != 2 || !country.bytes().all(|c| c.is_ascii_uppercase()) =>
+            {
+                Err(Error::Invalid(
+                    "country must be a two-letter uppercase code".into(),
+                ))
+            }
             (true, Some(country)) => Ok(Some(country)),
             (false, Some(_)) => Err(Error::Invalid(
                 "country is not supported by this dataset".into(),
             )),
             (false, None) => Ok(None),
+        }
+    }
+
+    fn validated_category(&self, spec: &DatasetSpec) -> Result<Option<&str>, Error> {
+        match self.category.as_deref() {
+            None if spec.category_required => Err(Error::Invalid("category required".into())),
+            None => Ok(None),
+            Some(code) if code.trim().is_empty() => {
+                Err(Error::Invalid("category must not be empty".into()))
+            }
+            Some(code) if !code.bytes().all(|c| c.is_ascii_digit()) => {
+                Err(Error::Invalid("category must contain only digits".into()))
+            }
+            Some(code) if !spec.is_nature && !matches!(code.len(), 2 | 4 | 6 | 10) => Err(
+                Error::Invalid("HS code must have 2, 4, 6, or 10 digits".into()),
+            ),
+            Some(code) => Ok(Some(code)),
         }
     }
 
@@ -207,6 +248,25 @@ impl YearMonth {
 #[cfg(test)]
 mod tests {
     use super::{Dataset, Partition};
+
+    #[test]
+    fn rejects_invalid_codes_and_countries_before_calling_provider() {
+        for code in ["", " ", "12A4", "123"] {
+            let mut request = partition(Dataset::HsTotal);
+            request.category = Some(code.into());
+            assert!(request.parameters().is_err());
+        }
+        for country in ["", " ", "USA", "us", "U1"] {
+            let mut request = partition(Dataset::HsCountry);
+            request.country = Some(country.into());
+            assert!(request.parameters().is_err());
+        }
+        let mut request = partition(Dataset::NatureCountry);
+        request.direction = Some("IMPORT".into());
+        request.country = Some("US".into());
+        request.category = Some(" ".into());
+        assert!(request.parameters().is_err());
+    }
 
     fn partition(dataset: Dataset) -> Partition {
         Partition {

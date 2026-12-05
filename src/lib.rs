@@ -1,9 +1,13 @@
 mod client;
+mod endpoints;
 mod request;
 mod response;
 
 pub use client::Client;
-pub use request::{Dataset, Partition};
+pub use endpoints::{
+    ItemtradeRequest, NewtempertradeRequest, NitemtradeRequest, NnewtempertradeRequest,
+};
+pub use request::{Dataset, Direction, Partition};
 pub use response::{Page, Records, parse};
 
 #[derive(Debug, thiserror::Error)]

@@ -9,6 +9,8 @@ pub struct Page {
     pub request_json: String,
     pub raw: Vec<u8>,
     pub records: Records,
+    /// 제공자가 알려준 전체 항목 수. 응답에 없으면 `None`입니다.
+    pub total_count: Option<usize>,
 }
 
 pub fn parse(raw: &[u8]) -> Result<(Records, Option<usize>), Error> {

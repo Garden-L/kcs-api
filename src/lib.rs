@@ -1,4 +1,5 @@
 mod client;
+mod config;
 mod endpoints;
 mod request;
 mod response;

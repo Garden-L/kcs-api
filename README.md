@@ -15,6 +15,16 @@
 
 ## 사용 예제
 
+### 키 준비
+
+키 전달 방법은 세 가지입니다.
+
+1. **환경변수:** 실행 전에 `export PUBLIC_DATA_SERVICE_KEY='디코딩된-키'`를 설정하고 `Client::from_environment()`를 호출합니다.
+2. **프로젝트 `.env`:** 실행 중인 프로그램의 작업 디렉터리에 `.env`를 만들고 `Client::from_environment()`를 호출합니다. 키를 안전하게 입력하려면 그 디렉터리에서 `kcs-api/scripts/set-service-key.sh`를 실행하거나, 스크립트에 `.env` 경로를 인수로 줍니다. 환경변수가 설정돼 있으면 환경변수가 우선합니다.
+3. **직접 전달:** `Client::with_key(key)`를 호출합니다. 환경변수와 파일을 읽지 않습니다.
+
+예를 들어 사용 프로젝트와 `kcs-api`가 나란히 있으면 사용 프로젝트에서 `../kcs-api/scripts/set-service-key.sh`를 실행합니다. 다른 작업 디렉터리에서 프로그램을 실행하는 경우 `Client::from_env_file("/path/to/project/.env")`로 파일 경로를 지정할 수 있습니다. 스크립트는 기존 파일을 덮어쓰지 않고, 새 `.env`를 현재 사용자만 읽을 수 있는 권한으로 생성합니다. 이 저장소의 `.env`는 Git에서 제외합니다. 다른 프로젝트에 파일을 만들 때도 해당 프로젝트의 `.gitignore`에 `.env`를 추가하세요.
+
 ```toml
 [dependencies]
 kcs-api-client = { path = "../kcs-api" }
@@ -29,8 +39,7 @@ use kcs_api_client::{
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let key = std::env::var("PUBLIC_DATA_SERVICE_KEY")?;
-    let client = Client::with_key(key)?;
+    let client = Client::from_environment()?;
 
     let request = ItemtradeRequest::new("2025-01")
         .through("2025-12")
@@ -65,4 +74,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 cargo test
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+```
+
+서비스 키와 네 API의 활용 권한이 있으면 실제 호출도 확인할 수 있습니다. 이 테스트는 기본 `cargo test`에서는 실행되지 않고 네 API를 각각 한 번씩 호출합니다.
+
+```sh
+cargo test --test live_api -- --ignored --nocapture
 ```

@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::config::{SERVICE_KEY_VAR, read_key_from_file, resolve_from_environment_or_file};
 use crate::{
     Error, ItemtradeRequest, NewtempertradeRequest, NitemtradeRequest, NnewtempertradeRequest,
     Page, Partition, parse,
@@ -19,6 +21,19 @@ pub struct Client {
 }
 
 impl Client {
+    /// `PUBLIC_DATA_SERVICE_KEY` 환경변수를 읽고, 없으면 현재 작업 디렉터리의 `.env`를 읽습니다.
+    /// 환경변수가 설정돼 있으면 `.env`의 값보다 우선합니다.
+    pub fn from_environment() -> Result<Self, Error> {
+        let key =
+            resolve_from_environment_or_file(std::env::var_os(SERVICE_KEY_VAR), Path::new(".env"))?;
+        Self::with_key(key)
+    }
+
+    /// 지정한 `.env` 파일에서 키를 읽습니다. 현재 작업 디렉터리와 관계없이 사용할 수 있습니다.
+    pub fn from_env_file(path: impl AsRef<Path>) -> Result<Self, Error> {
+        Self::with_key(read_key_from_file(path.as_ref())?)
+    }
+
     /// 기본 호출 간격(9초)을 사용하는 클라이언트를 만듭니다.
     pub fn with_key(key: impl Into<String>) -> Result<Self, Error> {
         Self::new(key.into(), MIN_DELAY_MS)
@@ -121,6 +136,7 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::time::Duration;
 
     use super::Client;
@@ -145,5 +161,14 @@ mod tests {
         let second = client.reserve_delay().unwrap();
         assert!(second >= Duration::from_millis(8990));
         assert!(second <= Duration::from_millis(9000));
+    }
+
+    #[test]
+    fn client_can_read_key_from_explicit_env_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(".env");
+        fs::write(&path, "PUBLIC_DATA_SERVICE_KEY='file-key'\n").unwrap();
+        let client = Client::from_env_file(&path).unwrap();
+        assert_eq!(client.key, "file-key");
     }
 }

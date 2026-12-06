@@ -1,0 +1,60 @@
+name: Agent 버그 수정
+description: 재현 가능한 버그를 로컬 Codex 에이전트에 요청합니다.
+title: "[Bug] "
+labels: ["agent:dev", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `agent:dev` 라벨과 에이전트 설정의 `allowed_users`에 등록된 이슈 작성자가 모두 필요합니다. 결과는 초안 PR에서 확인합니다.
+  - type: textarea
+    id: current-behavior
+    attributes:
+      label: 현재 동작과 문제
+      description: 실제로 일어나는 일을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 재현 단계
+      description: 실행 명령, 입력, 환경과 오류 메시지를 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: 기대 동작
+      description: 수정 후 어떤 동작을 기대하는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준
+      description: 어떤 검증으로 수정 여부를 판단할지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 참고 자료
+      description: 관련 로그, 파일, 이슈가 있다면 적어 주세요. 비밀값은 제외해 주세요.
+    validations:
+      required: false
+  - type: input
+    id: codex-model
+    attributes:
+      label: Codex 모델
+      description: 선택 사항. 이 요청에 사용할 Codex CLI 모델 이름을 적어 주세요.
+      placeholder: gpt-5.2-codex
+    validations:
+      required: false
+  - type: input
+    id: codex-skills
+    attributes:
+      label: Codex 스킬
+      description: 선택 사항. 사용할 스킬 이름을 쉼표로 구분해 적어 주세요.
+      placeholder: garden-beam, rust-review-patterns
+    validations:
+      required: false

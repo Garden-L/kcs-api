@@ -1,0 +1,7 @@
+Command: cargo test
+Working directory: /data/worktrees/Garden-L/kcs-api/issue-2
+Exit code: 127
+stdout:
+EXIT_CODE=127
+stderr:
+/bin/sh: 1: cargo: not found

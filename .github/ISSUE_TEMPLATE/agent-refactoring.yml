@@ -1,0 +1,60 @@
+name: Agent 리팩터링
+description: 기존 동작을 유지하면서 코드 구조를 개선합니다.
+title: "[Refactor] "
+labels: ["agent:dev", "refactoring"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `agent:dev` 라벨과 에이전트 설정의 `allowed_users`에 등록된 이슈 작성자가 모두 필요합니다. 결과는 초안 PR에서 확인합니다.
+  - type: textarea
+    id: target
+    attributes:
+      label: 대상 코드
+      description: 모듈, 파일 또는 함수를 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 현재 구조의 문제
+      description: 변경이 어려운 이유와 개선하려는 부분을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: invariants
+    attributes:
+      label: 유지해야 할 동작
+      description: 외부 동작, 공개 인터페이스, 데이터 형식 등 지켜야 할 계약을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준
+      description: 구조 개선과 동작 보존을 어떻게 확인할지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 참고 자료
+      description: 관련 설계 문서, 테스트 또는 제약이 있다면 적어 주세요.
+    validations:
+      required: false
+  - type: input
+    id: codex-model
+    attributes:
+      label: Codex 모델
+      description: 선택 사항. 이 요청에 사용할 Codex CLI 모델 이름을 적어 주세요.
+      placeholder: gpt-5.2-codex
+    validations:
+      required: false
+  - type: input
+    id: codex-skills
+    attributes:
+      label: Codex 스킬
+      description: 선택 사항. 사용할 스킬 이름을 쉼표로 구분해 적어 주세요.
+      placeholder: garden-beam, rust-review-patterns
+    validations:
+      required: false
